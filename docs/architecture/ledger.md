@@ -208,3 +208,19 @@ python3 -m unittest discover -s tests -p 'test_ledger_input_types.py' -v
 
 These checks do not sandbox arbitrary Python code, protect private state
 against direct mutation, or add durable settlement or distributed fencing.
+
+### Audit input contract
+
+The independent auditor requires exact built-in nonblank strings for
+transaction IDs, posting account and asset names, and expected-balance
+key components. Transaction posting collections must be ordinary lists
+or tuples, and expected-balance keys must be ordinary two-element tuples.
+Subclasses are rejected before their length, iteration, hashing or
+comparison behavior can influence these checks. Even zero-valued expected
+entries are validated before normalization.
+
+The auditor still accepts structural posting records (for example,
+namedtuples) with valid fields, as well as ordinary Ledger Posting objects.
+It accepts mappings and reads posting attributes; it is not a sandbox
+for arbitrary Python objects or a proof of snapshot authenticity.
+Run `python3 -m unittest discover -s tests -p 'test_ledger_audit_input_types.py' -v`.

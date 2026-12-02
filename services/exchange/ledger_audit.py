@@ -16,17 +16,17 @@ def audit_transactions(transactions, expected_balances=None):
         raise LedgerAuditError("transactions must be a mapping")
     balances = {}
     for transaction_id, entries in transactions.items():
-        if not isinstance(transaction_id, str) or not transaction_id.strip():
+        if type(transaction_id) is not str or not transaction_id.strip():
             raise LedgerAuditError("invalid transaction id")
-        if not isinstance(entries, (tuple, list)) or len(entries) < 2:
+        if type(entries) not in (tuple, list) or len(entries) < 2:
             raise LedgerAuditError("transaction requires at least two postings")
         totals = {}
         for posting in entries:
             account = getattr(posting, 'account', None)
             asset = getattr(posting, 'asset', None)
             amount = getattr(posting, 'amount', None)
-            if (not isinstance(account, str) or not account.strip()
-                    or not isinstance(asset, str) or not asset.strip()
+            if (type(account) is not str or not account.strip()
+                    or type(asset) is not str or not asset.strip()
                     or type(amount) is not int or amount == 0):
                 raise LedgerAuditError("invalid posting")
             totals[asset] = totals.get(asset, 0) + amount
@@ -40,8 +40,8 @@ def audit_transactions(transactions, expected_balances=None):
             raise LedgerAuditError("expected balances must be a mapping")
         expected = {}
         for key, amount in expected_balances.items():
-            if (not isinstance(key, tuple) or len(key) != 2
-                    or any(not isinstance(v, str) or not v.strip() for v in key)
+            if (type(key) is not tuple or len(key) != 2
+                    or any(type(v) is not str or not v.strip() for v in key)
                     or type(amount) is not int):
                 raise LedgerAuditError("invalid expected balance")
             if amount:
