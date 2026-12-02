@@ -69,6 +69,7 @@ An [in-memory leadership-epoch fencing gate](docs/architecture/fencing-gate.md) 
 
 An [in-memory double-entry ledger](docs/architecture/ledger.md) demonstrates per-asset balanced integer postings, transaction-ID idempotency, and same-process concurrent retry serialization.
 
+- **Canonical API inputs**: Exact built-in strings and Posting instances are required; invalid identifiers are rejected before retry or namespace checks. See [input validation](docs/architecture/ledger.md#canonical-ledger-api-inputs) and `test_ledger_input_types.py`.
 - **Protected Accounts**: Optional `protected_accounts` configuration rejects overdrafts atomically within a single `Ledger` instance (including concurrent spends).
 - **Reservation retry safety**: Only untouched active holds accept identical reserve retries; closed or partially filled reservation IDs are rejected.
 - **Reservations & Partial Fills**: Supports local balance holds (`reserve`, `release`, `settle`, and `settle_partial`). Partial fills keep unfilled funds reserved and deduplicate fill IDs within one process.

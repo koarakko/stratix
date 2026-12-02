@@ -14,9 +14,9 @@ class Posting:
     amount: int
 
     def __post_init__(self):
-        if not isinstance(self.account, str) or not self.account.strip():
+        if type(self.account) is not str or not self.account.strip():
             raise LedgerError("account must be nonempty")
-        if not isinstance(self.asset, str) or not self.asset.strip():
+        if type(self.asset) is not str or not self.asset.strip():
             raise LedgerError("asset must be nonempty")
         if type(self.amount) is not int or self.amount == 0:
             raise LedgerError("amount must be a nonzero integer")
@@ -26,13 +26,17 @@ class Ledger:
     """Atomic in-process balanced postings, with transaction-id idempotency."""
 
     def __init__(self, protected_accounts=()):
+        if isinstance(protected_accounts, (str, bytes)):
+            raise LedgerError("protected_accounts must be an iterable of account names")
+        accounts = set()
         try:
-            accounts = frozenset(protected_accounts)
+            for account in protected_accounts:
+                if type(account) is not str or not account.strip():
+                    raise LedgerError("protected_accounts must contain nonempty account names")
+                accounts.add(account)
         except TypeError as exc:
-            raise LedgerError("protected_accounts must be iterable and hashable") from exc
-        if any(not isinstance(a, str) or not a.strip() for a in accounts):
-            raise LedgerError("protected_accounts must contain nonempty account names")
-        self._protected_accounts = accounts
+            raise LedgerError("protected_accounts must be iterable") from exc
+        self._protected_accounts = frozenset(accounts)
         self._balances = {}
         self._transactions = {}
         self._reservations = {}
@@ -44,7 +48,7 @@ class Ledger:
         return self._post(transaction_id, postings)
 
     def _post(self, transaction_id: str, postings, *, _internal=False) -> bool:
-        if not isinstance(transaction_id, str) or not transaction_id.strip():
+        if type(transaction_id) is not str or not transaction_id.strip():
             raise LedgerError("transaction id must be nonempty")
         if not _internal and transaction_id.startswith(("reservation-fill:", "reservation-settle:")):
             raise LedgerError("reserved transaction id namespace")
@@ -52,7 +56,7 @@ class Ledger:
             entries = tuple(postings)
         except TypeError as exc:
             raise LedgerError("postings must be iterable") from exc
-        if len(entries) < 2 or any(not isinstance(p, Posting) for p in entries):
+        if len(entries) < 2 or any(type(p) is not Posting for p in entries):
             raise LedgerError("at least two valid postings required")
         totals = {}
         for p in entries:
@@ -80,9 +84,9 @@ class Ledger:
 
     def reserve(self, reservation_id: str, account: str, asset: str, amount: int) -> bool:
         """Hold available funds without changing booked balance."""
-        if not isinstance(reservation_id, str) or not reservation_id.strip():
+        if type(reservation_id) is not str or not reservation_id.strip():
             raise LedgerError("reservation id must be nonempty")
-        if not isinstance(account, str) or not account.strip() or not isinstance(asset, str) or not asset.strip():
+        if type(account) is not str or not account.strip() or type(asset) is not str or not asset.strip():
             raise LedgerError("account and asset must be nonempty")
         if type(amount) is not int or amount <= 0:
             raise LedgerError("reservation amount must be a positive integer")
@@ -104,6 +108,8 @@ class Ledger:
             return True
 
     def release(self, reservation_id: str) -> bool:
+        if type(reservation_id) is not str or not reservation_id.strip():
+            raise LedgerError("reservation id must be nonempty")
         with self._lock:
             reservation = self._reservations.get(reservation_id)
             if reservation is None:
@@ -119,7 +125,9 @@ class Ledger:
             return True
 
     def settle(self, reservation_id: str, destination: str) -> bool:
-        if not isinstance(destination, str) or not destination.strip():
+        if type(reservation_id) is not str or not reservation_id.strip():
+            raise LedgerError("reservation id must be nonempty")
+        if type(destination) is not str or not destination.strip():
             raise LedgerError("destination must be nonempty")
         with self._lock:
             reservation = self._reservations.get(reservation_id)
@@ -150,9 +158,11 @@ class Ledger:
 
     def settle_partial(self, reservation_id: str, destination: str, amount: int, fill_id: str) -> bool:
         """Settle a uniquely identified partial fill; keep the unfilled balance held."""
-        if not isinstance(fill_id, str) or not fill_id.strip():
+        if type(reservation_id) is not str or not reservation_id.strip():
+            raise LedgerError("reservation id must be nonempty")
+        if type(fill_id) is not str or not fill_id.strip():
             raise LedgerError("fill id must be nonempty")
-        if not isinstance(destination, str) or not destination.strip():
+        if type(destination) is not str or not destination.strip():
             raise LedgerError("destination must be nonempty")
         if type(amount) is not int or amount <= 0:
             raise LedgerError("fill amount must be a positive integer")
@@ -192,11 +202,15 @@ class Ledger:
             return True
 
     def available(self, account: str, asset: str) -> int:
+        if type(account) is not str or not account.strip() or type(asset) is not str or not asset.strip():
+            raise LedgerError("account and asset must be nonempty")
         with self._lock:
             key = (account, asset)
             return self._balances.get(key, 0) - self._held.get(key, 0)
 
     def balance(self, account: str, asset: str) -> int:
+        if type(account) is not str or not account.strip() or type(asset) is not str or not asset.strip():
+            raise LedgerError("account and asset must be nonempty")
         with self._lock:
             return self._balances.get((account, asset), 0)
 

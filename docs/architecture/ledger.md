@@ -179,3 +179,32 @@ from treating a closed or changed reservation as an active hold. Rejection
 leaves booked balances, held amounts, and transaction history unchanged.
 Reservation IDs remain process-local and are lost on restart.
 Run `python3 -m unittest discover -s tests -p 'test_ledger_reservation_retry_states.py' -v`.
+
+## Canonical Ledger API inputs
+
+Transaction, reservation and fill IDs, account names, asset names and
+settlement destinations must be exact built-in nonblank `str` values.
+No normalization or trimming is performed. Subclasses are rejected before
+namespace checks, dictionary lookups and idempotency comparisons. Invalid
+reservation IDs raise `LedgerError` even on release, full settlement and
+partial-fill retries. Balance and available-balance reads use the same
+account and asset validation.
+
+Public posting accepts exact `Posting` instances, not subclasses with
+overridden equality or other behavior. The protected-account constructor
+validates each name before hashing or deduplicating it and rejects a bare
+string or bytes value in place of a collection. Existing valid retries and
+the per-asset balance rules are unchanged. This is a stricter input contract
+for Python callers; convert legitimate wrapper types to plain strings and
+construct ordinary Posting instances before calling the Ledger.
+
+The regression tests check that rejected inputs leave balances, holds,
+reservation state, fill IDs and transaction history unchanged, including
+concurrent valid and invalid fill retries. Run:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_ledger_input_types.py' -v
+```
+
+These checks do not sandbox arbitrary Python code, protect private state
+against direct mutation, or add durable settlement or distributed fencing.
