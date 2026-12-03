@@ -1,0 +1,36 @@
+name: Terraform network checks
+on:
+  push:
+    branches: [infra/regional-network-baseline]
+    paths:
+      - 'infra/**'
+      - '.terraform-version'
+      - '.github/workflows/terraform-network.yml'
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TF_IN_AUTOMATION: 'true'
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive infra
+      - name: Validate and test mocked plans
+        shell: bash
+        run: |
+          set -euo pipefail
+          for region in tokyo osaka; do
+            root="infra/regions/$region"
+            terraform -chdir="$root" init -backend=false -lockfile=readonly -input=false
+            terraform -chdir="$root" validate
+            terraform -chdir="$root" test -filter=tests/network.tftest.hcl
+          done
