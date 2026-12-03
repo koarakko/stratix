@@ -115,6 +115,7 @@ class CommandJournal:
             fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         except OSError as exc:
             raise JournalError("cannot safely open journal lock file") from exc
+        body_error = None
         try:
             try:
                 handle = os.fdopen(fd, "r+b")
@@ -142,12 +143,22 @@ class CommandJournal:
                             raise JournalError("lock file identity changed")
                         if locked.st_nlink != 1 or current.st_nlink != 1:
                             raise JournalError("journal lock file has multiple hard links")
-                        yield
+                        try:
+                            yield
+                        except OSError as exc:
+                            # The caller body runs inside yield in a contextmanager.
+                            # Preserve journal-data I/O errors, not sidecar errors.
+                            body_error = exc
+                            raise
                     finally:
                         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
                 except OSError as exc:
+                    if exc is body_error:
+                        raise
                     raise JournalError("journal lock operation failed; reconcile before retry") from exc
         except OSError as exc:
+            if exc is body_error:
+                raise
             raise JournalError("journal lock file close failed; reconcile before retry") from exc
 
     def append(self, sequence: int, payload: dict) -> bool:

@@ -13,12 +13,14 @@ class JournalAppendRaceTests(unittest.TestCase):
             journal = CommandJournal(path)
             journal.append(1, {'type': 'first'})
             real_open = os.open
-            def racing_open(*args, **kwargs):
-                with path.open('ab') as writer:
-                    writer.write(_record(2, {'type': 'external'}))
-                    writer.flush()
-                    os.fsync(writer.fileno())
-                return real_open(*args, **kwargs)
+            def racing_open(filename, flags, *args, **kwargs):
+                # Target the data append, not sidecar acquisition or read_all().
+                if Path(filename) == path and flags & os.O_APPEND:
+                    with path.open('ab') as writer:
+                        writer.write(_record(2, {'type': 'external'}))
+                        writer.flush()
+                        os.fsync(writer.fileno())
+                return real_open(filename, flags, *args, **kwargs)
             with patch('services.exchange.command_log.os.open', side_effect=racing_open):
                 with self.assertRaisesRegex(JournalError, 'size changed'):
                     journal.append(2, {'type': 'local'})

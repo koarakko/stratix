@@ -390,3 +390,11 @@ a payload concurrently with append. It is not distributed fencing, transactional
 matching, or quorum durability.
 
 Run `python3 -m unittest discover -s tests -p 'test_journal_payload_aliasing.py' -v`.
+
+## Distinguishing data I/O from lock errors
+
+A short journal-data write, failed write, or failed `fsync` propagates its
+original `OSError` when lock cleanup succeeds. Sidecar failures still raise
+`JournalError`. In both cases an instance poisoned by an ambiguous write
+must be reopened and reconciled before retry; the exception is not proof of
+whether the record was committed.
