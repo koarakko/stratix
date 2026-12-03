@@ -1,11 +1,14 @@
 # stratix
 
-Infrastructure for resilient digital asset exchanges.
+Terraform and AWS experiments for a digital asset exchange that stays available when an entire AWS Region fails. A regional outage must not require a fresh deployment before the surviving Region can serve traffic.
 
-> **Educational reference implementation — not production ready.**
-> The trading components currently use in-memory state without persistence, consensus, durable balance reservation, durable ledger settlement, or leader fencing. Do not trade real assets or deploy them as a production exchange.
+This is a research repository, not a production availability guarantee. Do not connect real funds, private keys, or production traffic.
 
 ---
+
+## AWS infrastructure
+
+The first Terraform slice builds independent Tokyo and Osaka networks across three Availability Zones each. See [Terraform and tests](infra/README.md) and the [regional failure strategy](docs/architecture/overview.md).
 
 ## Local Verification
 
@@ -17,7 +20,7 @@ python3 -m unittest discover -s tests -v
 
 ---
 
-## Reference Components
+## Exchange application experiments
 
 ### 1. Sequenced Exchange & Order Lifecycle
 
@@ -113,4 +116,4 @@ An [in-memory double-entry ledger](docs/architecture/ledger.md) demonstrates per
 
 ## Long-Term Goal
 
-The longer-term goal is a Terraform-based, multi-region AWS architecture with replayable matching, a double-entry ledger, recovery testing, and documented consistency trade-offs. **None of these aspirations is a production guarantee.**
+The next milestone is an always-on test service in both Regions, a health-aware traffic path, and a repeatable regional failure drill. The application experiments will be integrated to test read and write continuity, not used as a production exchange.
