@@ -1,8 +1,8 @@
 # In-memory double-entry ledger (educational)
 
 `services.exchange.ledger` is a standalone reference for balanced, atomic
-**in-process** journal entries. It is not connected to the exchange matcher,
-CommandJournal, or FencingGate and is **not production ready**.
+**in-process** journal entries. It does not log live changes and is not connected to the exchange matcher
+or FencingGate and is **not production ready**.
 
 Each `Posting(account, asset, amount)` has a nonzero signed integer amount in
 the asset's smallest application-defined unit. A transaction contains at least
@@ -82,7 +82,7 @@ paths may write these IDs. A rejected direct post leaves balances, holds and
 transaction history unchanged. Reservation state and holds are **in memory only**, not
 recorded in CommandJournal or the transaction history. Restart loses all holds,
 and there is no reservation expiry, distributed fencing, recovery, or
-durable atomicity. Partial fills are supported only in memory (see below). The reservation methods require protected source accounts.
+durable atomicity. Partial fills are applied in memory (see below). The reservation methods require protected source accounts.
 Do not use this for real customer assets. Run
 `python3 -m unittest discover -s tests -p 'test_ledger_reservations.py' -v`.
 
@@ -224,3 +224,32 @@ namedtuples) with valid fields, as well as ordinary Ledger Posting objects.
 It accepts mappings and reads posting attributes; it is not a sandbox
 for arbitrary Python objects or a proof of snapshot authenticity.
 Run `python3 -m unittest discover -s tests -p 'test_ledger_audit_input_types.py' -v`.
+
+## Reconstructing a ledger from a local journal
+
+Use a dedicated `CommandJournal` containing only ledger payloads encoded with
+`encode_ledger_command()`. Start at sequence 1 and use the same protected-account
+policy on every recovery. That policy is supplied out of band, not stored in
+or proved by the journal.
+
+```python
+from services.exchange.command_log import CommandJournal
+from services.exchange.ledger_recovery import recover_ledger
+
+ledger = recover_ledger(CommandJournal("ledger.jsonl"), protected_accounts={"buyer"})
+```
+
+Recovery verifies the journal on disk, preflights the entire snapshot, then
+applies the commands to a new private ledger. It returns the ledger only if
+all commands succeed, including valid idempotent retries. A rejected business
+transition raises `LedgerRecoveryError` with the journal sequence and operation.
+The snapshot is limited to 100,000 commands by default (`max_commands`); this
+limits the replay plan, not how much data the journal reader loads.
+
+The journal is not written by recovery or by subsequent methods on the returned
+ledger. This is local snapshot reconstruction, not a commit protocol, replica
+handoff, or durable settlement system. There is no guarantee that the snapshot
+includes commands appended after it was read.
+
+Run `python3 -m unittest discover -s tests -p 'test_ledger_recovery.py' -v`
+for restart, retry, policy rejection, incomplete journal, and replay-limit checks.

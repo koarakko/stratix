@@ -22,7 +22,7 @@ Regression: `python3 -m unittest discover -s tests -p 'test_ledger_codec_isolati
 
 `services.exchange.ledger_replay_plan.plan_ledger_replay(journal.entries())` checks the entire sequence (starting at 1), strict entry shape, and versioned ledger command schema before returning an immutable tuple of normalized commands. Any invalid later entry rejects the whole plan; no partially built plan is returned. The input snapshot must come from `CommandJournal.entries()` to obtain its independent on-disk checksum/history verification. The plan snapshots posting values so later caller mutation cannot change them.
 
-This is **not** Ledger recovery: it does not execute Ledger operations, validate reservation/business transitions, verify a journal's authenticity, persist balances, or fence a second leader. A later recovery implementation must replay into a private Ledger, fail closed on any business error, and publish the new instance only after complete success. Never use this as a production trading recovery path.
+This is **not** Ledger recovery: it does not execute Ledger operations, validate reservation/business transitions, verify a journal's authenticity, persist balances, or fence a second leader. The separate [local recovery API](ledger.md#reconstructing-a-ledger-from-a-local-journal) uses this preflight and replays into a private Ledger, returning it only after complete success. Never use this as a production trading recovery path.
 
 Regression: `python3 -m unittest discover -s tests -p 'test_ledger_replay_plan.py' -v`.
 
