@@ -1,7 +1,7 @@
 name: Terraform network checks
 on:
   push:
-    branches: [infra/regional-network-baseline]
+    branches: [main, infra/regional-network-baseline]
     paths:
       - 'infra/**'
       - '.terraform-version'
