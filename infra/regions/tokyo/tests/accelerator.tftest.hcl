@@ -4,7 +4,7 @@ variables {
   az_ids_by_slot = {
     "0" = "apne1-az1"
     "1" = "apne1-az2"
-    "2" = "apne1-az3"
+    "2" = "apne1-az4"
   }
 }
 
@@ -41,6 +41,22 @@ run "reject_broad_ingress" {
   variables {
     runtime_image            = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/stratix/health@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     accelerator_client_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.accelerator_client_cidrs]
+}
+
+run "rejects_unsupported_accelerator_az" {
+  command = plan
+
+  variables {
+    runtime_image            = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/stratix/health@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    accelerator_client_cidrs = ["192.0.2.0/24"]
+    az_ids_by_slot           = {
+      "0" = "apne1-az1"
+      "1" = "apne1-az2"
+      "2" = "apne1-az3"
+    }
   }
 
   expect_failures = [var.accelerator_client_cidrs]

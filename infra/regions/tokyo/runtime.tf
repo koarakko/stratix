@@ -38,8 +38,8 @@ variable "accelerator_client_cidrs" {
   nullable    = false
 
   validation {
-    condition     = length(var.accelerator_client_cidrs) == 0 || (var.runtime_image != null && alltrue([for cidr in var.accelerator_client_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) > 0, false)]))
-    error_message = "Ingress requires a runtime image and explicitly scoped IPv4 client CIDRs; /0 is not allowed."
+    condition     = length(var.accelerator_client_cidrs) == 0 || (var.runtime_image != null && !contains(values(var.az_ids_by_slot), "apne1-az3") && alltrue([for cidr in var.accelerator_client_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) > 0, false)]))
+    error_message = "Ingress requires a runtime image, explicitly scoped IPv4 client CIDRs (no /0), and Tokyo AZs other than apne1-az3."
   }
 }
 
