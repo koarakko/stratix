@@ -52,7 +52,7 @@ run "rejects_unsupported_accelerator_az" {
   variables {
     runtime_image            = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/stratix/health@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     accelerator_client_cidrs = ["192.0.2.0/24"]
-    az_ids_by_slot           = {
+    az_ids_by_slot = {
       "0" = "apne1-az1"
       "1" = "apne1-az2"
       "2" = "apne1-az3"
