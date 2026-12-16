@@ -279,3 +279,36 @@ output "plan_contract" {
 output "dns_name" {
   value = aws_lb.this.dns_name
 }
+
+variable "accelerator_client_cidrs" {
+  description = "Explicit IPv4 client ranges for the optional accelerator ingress."
+  type        = set(string)
+  default     = []
+}
+
+resource "aws_internet_gateway" "accelerator" {
+  count  = length(var.accelerator_client_cidrs) == 0 ? 0 : 1
+  vpc_id = var.vpc_id
+
+  tags = { Name = "${var.name}-accelerator" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "lb_accelerator_clients" {
+  for_each = var.accelerator_client_cidrs
+
+  security_group_id = aws_security_group.lb.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+}
+
+output "accelerator_endpoint" {
+  value = length(aws_internet_gateway.accelerator) == 0 ? null : {
+    alb_arn        = aws_lb.this.arn
+    client_cidrs   = toset(keys(aws_vpc_security_group_ingress_rule.lb_accelerator_clients))
+    igw_attached   = length(aws_internet_gateway.accelerator) == 1
+    internal_alb   = aws_lb.this.internal
+    task_public_ip = one(aws_ecs_service.http.network_configuration).assign_public_ip
+  }
+}

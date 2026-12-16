@@ -22,3 +22,19 @@ Initialization downloads the provider. Tests use mocked plans and do not create 
 Set `runtime_image` in each root to enable an internal ALB and two private Fargate tasks. Supply a same-Region private ECR digest, not a tag, and pre-stage the image in each Region. The image must listen on 8080, answer HTTP 200 at `/healthz`, and can read `STRATIX_REGION` to identify the serving Region. Use an x86-64 Linux image. The sample probe is in [probe/](probe/); build it with `docker build --platform linux/amd64 -t stratix-probe infra/probe`. The repository does not push an image. Use `python3 -m unittest discover -s tests -p 'test_regional_probe.py' -v` to exercise the probe over local HTTP. A cross-account registry needs its own repository policy.
 
 The ALB permits HTTP from the regional VPC CIDR; tasks accept the probe port only from the ALB security group. Private ECR API and registry endpoints, an S3 gateway endpoint on all workload route tables, and a Logs endpoint support image pulls and logging without NAT. A first pull-through-cache fill is not supported by this setup. A future deployment requires the ECS service-linked role and incurs AWS charges. Mocked plans never deploy or establish task health, traffic continuity, or failover.
+
+## Optional two-Region ingress probe
+
+By default no accelerator or Internet Gateway is created. To configure the probe for an authorized future deployment:
+
+1. In each regional root set the existing `runtime_image` and explicit `accelerator_client_cidrs` for trusted IPv4 clients. This attaches an IGW but adds no Internet default route, no public task IPs, and no public ALB. The accelerator preserves the original client IP; the internal ALB security group admits the specified ranges on TCP 80 in addition to local VPC traffic. This is plain HTTP for a synthetic probe, not a public trading API.
+2. In the independent `infra/global` root, explicitly pass both resulting `accelerator_endpoint.alb_arn` values in `regional_alb_arns`, keyed by their AWS Regions. No Terraform state is shared across roots. The ARN validators check Region and resource kind, not live VPC/IGW membership or health. Configure the regional roots first and remove accelerator bindings before removing their regional prerequisites.
+3. Before any actual deployment, confirm separate state handling, same-account endpoint ownership, cost approval and the allowlist. Do not use actual orders, keys, or production traffic.
+
+```sh
+terraform -chdir=infra/global init -backend=false -lockfile=readonly
+terraform -chdir=infra/global validate
+terraform -chdir=infra/global test
+```
+
+Global Accelerator takes ALB health from its target groups; the ALB probe still uses `/healthz`. A live exercise must confirm the actual Region at `/`, isolate new requests from existing TCP connections (which are not migrated), and exercise both Regions unhealthy: the accelerator can fail open. Healthy routing is not authorization to write orders. A future trading API must reject writes when it cannot prove valid fenced leadership and quorum. Mock plans do not exercise any live routing or failover.

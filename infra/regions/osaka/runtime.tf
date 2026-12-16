@@ -13,13 +13,14 @@ module "runtime" {
   count  = var.runtime_image == null ? 0 : 1
   source = "../../modules/regional-runtime"
 
-  name         = "stratix-osaka-health"
-  region       = "ap-northeast-3"
-  image        = var.runtime_image
-  vpc_id       = module.network.vpc_id
-  vpc_cidr     = "10.43.0.0/16"
-  subnets      = { for slot, subnet in module.network.workload_subnets : slot => subnet.id }
-  route_tables = module.network.workload_route_table_ids
+  name                     = "stratix-osaka-health"
+  region                   = "ap-northeast-3"
+  image                    = var.runtime_image
+  vpc_id                   = module.network.vpc_id
+  vpc_cidr                 = "10.43.0.0/16"
+  subnets                  = { for slot, subnet in module.network.workload_subnets : slot => subnet.id }
+  route_tables             = module.network.workload_route_table_ids
+  accelerator_client_cidrs = var.accelerator_client_cidrs
 }
 
 output "runtime" {
@@ -28,4 +29,20 @@ output "runtime" {
 
 output "runtime_dns" {
   value = one(module.runtime[*].dns_name)
+}
+
+variable "accelerator_client_cidrs" {
+  description = "Explicit IPv4 ranges allowed to reach the HTTP probe through Global Accelerator."
+  type        = set(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = length(var.accelerator_client_cidrs) == 0 || (var.runtime_image != null && alltrue([for cidr in var.accelerator_client_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) > 0, false)]))
+    error_message = "Ingress requires a runtime image and explicitly scoped IPv4 client CIDRs; /0 is not allowed."
+  }
+}
+
+output "accelerator_endpoint" {
+  value = one(module.runtime[*].accelerator_endpoint)
 }

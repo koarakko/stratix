@@ -28,8 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for region in tokyo osaka; do
-            root="infra/regions/$region"
+          for root in infra/regions/tokyo infra/regions/osaka infra/global; do
             terraform -chdir="$root" init -backend=false -lockfile=readonly -input=false
             terraform -chdir="$root" validate
             terraform -chdir="$root" test
