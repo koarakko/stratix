@@ -1,0 +1,52 @@
+# Measuring regional ingress failover
+
+Run only against a Stratix probe you operate in a controlled exercise.
+The sampler sends sequential GET requests to `/`, each over a new connection.
+A valid response names Tokyo or Osaka. A `200` from `/healthz` does not
+identify the serving Region and is not a substitute for this measurement.
+
+Before introducing a fault, make sure traffic from the measuring host reaches
+the source Region. Start the sampler with a new marker path that does not exist:
+
+```sh
+python3 -m infra.probe.failover_sample "http://${PROBE_HOST}" \
+  --source ap-northeast-1 --target ap-northeast-3 \
+  --count 120 --interval 1 --timeout 2 --streak 3 \
+  --fault-marker /tmp/stratix-drill-unique.marker > drill.json
+```
+
+From a separate terminal on the **same host and monotonic clock**, record the
+independently observed fault instant, not the first failed HTTP request. Capture
+the timestamp at observation time; if writing later, pass that captured value.
+For a manual observation that can be recorded immediately:
+
+```sh
+python3 -c 'import time; print(time.monotonic_ns())' > /tmp/stratix-drill-unique.marker
+```
+
+Record what the marker means in the drill notes (for example, fault observed
+rather than fault command submitted). The sampler does not induce a fault or
+operate AWS APIs. Keep sampling after the marker and potential convergence.
+
+The JSON report contains every request outcome, region counts, overall and
+post-marker error fractions, and the largest gap between request starts.
+A request that starts before the marker is excluded from post-marker metrics.
+A switch requires a source success completed before the marker, then the
+configured consecutive target successes: an error or another Region resets
+the count. Times are measured from the marker to the **completion** of the first
+and last responses in the first confirmed streak. A missing or invalid marker,
+missing baseline, or unconfirmed streak leaves those fields null and returns
+status 1 in drill mode. With no marker the tool runs in observation mode only.
+
+These are observations for new connections from one client, not exact RTO, RPO,
+a load test, or evidence of continued order writes. Test existing connections
+and both-endpoints-unhealthy behavior separately. In particular,
+[Global Accelerator can route to unhealthy endpoints when no healthy ones are available](https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoints-endpoint-weights.unhealthy-endpoints.html).
+Do not use HTTP health or ingress convergence to grant application write authority.
+
+Local regression checks (no AWS resources):
+
+```sh
+python3 -m unittest discover -s tests -p '*probe*.py'
+python3 -m unittest discover -s tests -p 'test_failover_sample.py'
+```
