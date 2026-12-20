@@ -78,17 +78,21 @@ def summarize(samples, source, target, fault_ns, required):
         for s in samples
     )
     first = confirmed = None
-    streak = []
+    streak = regressions = 0
+    streak_first_ns = None
     if baseline:
         for sample in post:
             if sample.outcome == "ok" and sample.region == target:
-                streak.append(sample)
-                if len(streak) == required:
-                    first = (streak[0].finished_ns - fault_ns) / 1e9
+                if streak == 0:
+                    streak_first_ns = sample.finished_ns
+                streak += 1
+                if confirmed is None and streak == required:
+                    first = (streak_first_ns - fault_ns) / 1e9
                     confirmed = (sample.finished_ns - fault_ns) / 1e9
-                    break
             else:
-                streak.clear()
+                if confirmed is not None:
+                    regressions += 1
+                streak = 0
     return {
         "source_region": source,
         "target_region": target,
@@ -103,6 +107,8 @@ def summarize(samples, source, target, fault_ns, required):
         ),
         "target_streak_first_response_seconds": first,
         "target_streak_confirmed_seconds": confirmed,
+        "target_final_streak": streak,
+        "post_confirmation_non_target_samples": regressions,
     }
 
 
@@ -165,7 +171,10 @@ def main(argv=None):
         samples=[asdict(sample) for sample in samples],
     )
     print(json.dumps(report, indent=2, allow_nan=False))
-    if args.fault_marker and report["target_streak_confirmed_seconds"] is None:
+    if args.fault_marker and (
+        report["target_streak_confirmed_seconds"] is None
+        or report["post_confirmation_non_target_samples"] > 0
+    ):
         return 1
     return 0
 

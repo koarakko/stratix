@@ -36,7 +36,15 @@ configured consecutive target successes: an error or another Region resets
 the count. Times are measured from the marker to the **completion** of the first
 and last responses in the first confirmed streak. A missing or invalid marker,
 missing baseline, or unconfirmed streak leaves those fields null and returns
-status 1 in drill mode. With no marker the tool runs in observation mode only.
+status 1 in drill mode. After confirmation the sampler still checks every
+request. Any later error or response from the source Region makes the drill
+return status 1, even if traffic recovers before the last sample. The first
+confirmation timings remain available. `target_final_streak` counts target
+successes in a row at the end of the sample window;
+`post_confirmation_non_target_samples` counts all later non-target samples,
+not incidents. A source HTTP 200 counts here but not as an HTTP error.
+Both fields are zero when there is no valid source baseline. With no marker
+the tool runs in observation mode only and does not make a pass/fail claim.
 
 These are observations for new connections from one client, not exact RTO, RPO,
 a load test, or evidence of continued order writes. Test existing connections
