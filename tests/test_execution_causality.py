@@ -2,6 +2,7 @@
 import unittest
 from dataclasses import replace
 from decimal import Decimal as D
+from services.exchange.invariants import ExecutionInvariantError
 from services.exchange.sequenced import SequencedExchange, LifecycleConsistencyError
 from services.orders.model import Command, PlaceOrder, CancelOrder
 
@@ -24,10 +25,12 @@ class ExecutionCausalityTests(unittest.TestCase):
         x.apply(place(1, "ask", "sell"))
         x.apply(place(2, "bid", "buy"))
         x._matching._executions[0] = replace(x.executions()[0], price=D("99"))
-        with self.assertRaises(LifecycleConsistencyError):
+        with self.assertRaises(LifecycleConsistencyError) as observed:
             x.lifecycle()
-        with self.assertRaises(LifecycleConsistencyError):
+        self.assertIsInstance(observed.exception.__cause__, ExecutionInvariantError)
+        with self.assertRaises(LifecycleConsistencyError) as observed:
             x.apply(place(3, "next", "sell"))
+        self.assertIsInstance(observed.exception.__cause__, ExecutionInvariantError)
         self.assertEqual(len(x.history()), 2)
 
     def test_forged_maker_or_id_rejected(self):

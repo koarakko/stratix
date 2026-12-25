@@ -115,6 +115,21 @@ class CommandJournal:
             fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         except OSError as exc:
             raise JournalError("cannot safely open journal lock file") from exc
+        # Inspect the raw descriptor before asking fdopen for a seekable
+        # read/write stream. A FIFO must be rejected without wrapping or locking it.
+        try:
+            try:
+                opened = os.fstat(fd)
+            except OSError as exc:
+                raise JournalError("journal lock operation failed; reconcile before retry") from exc
+            if not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1:
+                raise JournalError("journal lock file must be regular with exactly one hard link")
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
         body_error = None
         try:
             try:
@@ -129,9 +144,6 @@ class CommandJournal:
                 raise JournalError("journal lock file descriptor wrapping failed") from exc
             with handle:
                 try:
-                    opened = os.fstat(handle.fileno())
-                    if not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1:
-                        raise JournalError("journal lock file must be regular with exactly one hard link")
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
                     try:
                         locked = os.fstat(handle.fileno())
