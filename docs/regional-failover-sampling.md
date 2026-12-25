@@ -58,3 +58,41 @@ Local regression checks (no AWS resources):
 python3 -m unittest discover -s tests -p '*probe*.py'
 python3 -m unittest discover -s tests -p 'test_failover_sample.py'
 ```
+
+## Existing client connections (local regression)
+
+`infra.probe.held_probe.HeldProbe` opens a single client-facing HTTP(S)
+socket explicitly. Repeated `sample()` calls use that socket only; the
+client cannot silently open another connection. A new instance is required
+for reconnection. Every sample records a monotonic start and completion
+time, HTTP outcome, Region and session end reason. A declared HTTP close,
+EOF/reset and timeout are separate outcomes. A timeout discards the
+session but does not establish that TCP was disconnected.
+
+The local HTTP/1.1 fixture fixes the Region and a unique identity for each
+accepted connection. Switching its route affects only new connections.
+The regression demonstrates:
+
+1. A held connection starts in Tokyo.
+2. A fresh connection reaches Osaka while the *same* old connection
+   still returns Tokyo.
+3. The fixture closes that old connection without a response; the client
+   observes EOF and cannot silently reconnect.
+4. Only an explicitly created new connection reaches Osaka.
+
+It also checks HTTP/1.0 server closure, explicit HTTP/1.1 close, timeout
+and bounded unsuccessful recovery. The `summarize_recovery` helper reports the last successful response
+on the old socket, session end, observed disconnect and first validated
+target response separately; an unobserved event is null. These are
+client observations, not the exact time of a network failure. In
+production Global Accelerator can terminate client TCP at its edge;
+the client socket identity alone does not identify the backend socket.
+See [Global Accelerator idle timeout and established flows](https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-how-it-works.html#about-idle-timeout).
+The existing new-connection sampler and deployed probe are unchanged.
+The current probe handler uses HTTP/1.0 and is not a persistent-session
+measurement endpoint by itself. This local fixture makes no claim about
+AWS behavior, live failover timing, or order continuity.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_held_probe.py' -v
+```
