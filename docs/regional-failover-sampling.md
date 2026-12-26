@@ -96,3 +96,55 @@ AWS behavior, live failover timing, or order continuity.
 ```sh
 python3 -m unittest discover -s tests -p 'test_held_probe.py' -v
 ```
+
+## Bounded held-session drill
+
+For a controlled endpoint that supports persistent HTTP/1.1, use the
+separate runner. It first establishes a source-Region session, then
+alternates a fresh-connection request and a request on the same held
+socket. It does not reconnect that socket implicitly. The current
+deployed probe handler is HTTP/1.0; using it directly will not establish
+the persistent baseline. This runner does not modify or provision AWS.
+
+```sh
+python3 -m infra.probe.held_drill "http://${PROBE_HOST}" \
+  --source ap-northeast-1 --target ap-northeast-3 \
+  --held-count 60 --retry-count 30 --interval 1 --timeout 2 \
+  --recovery-window 30 --fault-marker /tmp/stratix-held-unique.marker > held.json
+```
+
+Use the same independent, same-host monotonic fault-marker procedure
+described above. The marker is optional for observation-only runs.
+
+The JSON separates three request sequences: `fresh_samples`,
+`held_samples` and `reconnect_samples`. Each reconnect attempt creates
+a new socket and includes connection establishment in the timing;
+a failed connect or non-200 response stays in the evidence.
+A fresh Osaka response while the held socket still returns Tokyo
+is not recovery of that held session.
+
+After the held session ends, new connections are attempted until the
+first valid target response, the retry limit or the recovery window.
+The deadline is measured from session-end **observation**. The deadline is checked before each retry, and a
+response completing after it is retained but not counted as in-window
+success. The socket timeout is per operation;
+DNS, multiple operations and OS scheduling can make an in-flight
+attempt outlast the window. This is not a hard wall-clock limit.
+
+The report keeps the last old-socket success, end reason, observed TCP
+EOF/reset, and first validated target response as distinct timestamps.
+An unobserved event is null. HTTP close or timeout may end a usable
+session without evidence of TCP EOF/reset. With a valid marker, the
+post-fault fields are relative to the independently observed fault,
+provided the source baseline preceded it and the session end was
+observed at or after it. Exit status 0 means a target response was
+observed after the held session ended within the configured window
+(and relative to the marker when provided), not uninterrupted
+connections, sustained target traffic, or transaction RTO/RPO.
+
+Local-only verification, including failed reconnect before target,
+deadline expiry, and no silent reconnect:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_held_drill.py' -v
+```
