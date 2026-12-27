@@ -89,8 +89,8 @@ production Global Accelerator can terminate client TCP at its edge;
 the client socket identity alone does not identify the backend socket.
 See [Global Accelerator idle timeout and established flows](https://docs.aws.amazon.com/global-accelerator/latest/dg/introduction-how-it-works.html#about-idle-timeout).
 The existing new-connection sampler and deployed probe are unchanged.
-The current probe handler uses HTTP/1.0 and is not a persistent-session
-measurement endpoint by itself. This local fixture makes no claim about
+The probe defaults to HTTP/1.0, which cannot supply a persistent-session
+baseline. Its opt-in loopback HTTP/1.1 mode is described below. This local fixture makes no claim about
 AWS behavior, live failover timing, or order continuity.
 
 ```sh
@@ -102,8 +102,7 @@ python3 -m unittest discover -s tests -p 'test_held_probe.py' -v
 For a controlled endpoint that supports persistent HTTP/1.1, use the
 separate runner. It first establishes a source-Region session, then
 alternates a fresh-connection request and a request on the same held
-socket. It does not reconnect that socket implicitly. The current
-deployed probe handler is HTTP/1.0; using it directly will not establish
+socket. It does not reconnect that socket implicitly. The default deployed probe uses HTTP/1.0; using it directly will not establish
 the persistent baseline. This runner does not modify or provision AWS.
 
 ```sh
@@ -147,4 +146,40 @@ deadline expiry, and no silent reconnect:
 
 ```sh
 python3 -m unittest discover -s tests -p 'test_held_drill.py' -v
+```
+
+## Actual probe: local HTTP/1.1 baseline
+
+The same handler used by the container has an opt-in loopback mode for
+checking real response framing and client persistence without deploying
+infrastructure. Run from the repository root:
+
+```sh
+STRATIX_REGION=ap-northeast-1 python3 -m infra.probe.server \
+  --http11 --port 8081 --idle-timeout 5
+```
+
+In another terminal:
+
+```sh
+python3 -m infra.probe.held_drill http://127.0.0.1:8081 \
+  --source ap-northeast-1 --target ap-northeast-3 \
+  --held-count 3 --retry-count 2 --interval 0 --timeout 2
+```
+
+Expect three successful held Tokyo responses and two fresh Tokyo
+responses, with `source_persistent_baseline_observed: true`,
+`recovery_state: "old_session_end_not_observed"` and exit status 1.
+There is no injected fault, so this is a successful baseline check,
+**not** a recovery measurement. The socket inactivity timeout is five
+seconds by default in this mode (configurable up to 60 seconds). It is
+not an absolute connection lifetime or request deadline.
+
+The tests cover response framing for /, /healthz, and 404 on the same
+client socket, explicit close, idle EOF, and rejection of unsupported
+request-body framing. The container entry point and Terraform defaults
+remain HTTP/1.0, without any deployment changes.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_persistent_regional_probe.py' -v
 ```
