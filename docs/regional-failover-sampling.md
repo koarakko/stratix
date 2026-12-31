@@ -183,3 +183,28 @@ remain HTTP/1.0, without any deployment changes.
 ```sh
 python3 -m unittest discover -s tests -p 'test_persistent_regional_probe.py' -v
 ```
+
+## Local bidirectional TCP cutover test
+
+The two actual HTTP/1.1 probe handlers run on separate loopback ports.
+A test-only TCP relay selects one backend per accepted socket and
+forwards bytes unchanged. The test changes the relay's selection
+after receiving the source baseline, then verifies in both directions
+(Tokyo to Osaka and Osaka to Tokyo):
+
+1. A fresh connection returns the target Region while the held
+   connection still returns the source.
+2. Explicit shutdown of the original relay socket produces an observed
+   TCP EOF/reset, distinct from an HTTP close or timeout.
+3. Only an explicit reconnect returning the target counts as recovery.
+
+Negative cases cover disconnect without switching the backend, and
+switching without disconnecting the held socket. Neither qualifies as
+target recovery. The test uses completed requests as synchronization,
+not sleeps to guess when a backend is ready. These are loopback results;
+they do not measure Global Accelerator, AWS failover timing or order
+continuity.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_real_regional_cutover.py' -v
+```
