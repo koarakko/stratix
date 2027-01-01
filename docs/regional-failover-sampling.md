@@ -208,3 +208,33 @@ continuity.
 ```sh
 python3 -m unittest discover -s tests -p 'test_real_regional_cutover.py' -v
 ```
+
+## Local write fencing across ingress cutover
+
+The ingress can remain reachable even when no writer is authorized.
+The local write-fencing integration test reuses the TCP relay above.
+Its test-only HTTP/1.1 handlers serve the real probe's read endpoints
+and send fixture commands through one shared in-process `FencingGate`
+to a temporary `CommandJournal`. Each backend has a fixed leadership
+token; the client cannot supply one.
+
+In both directions, the source first appends sequence 1, then revokes
+leadership. The held source connection and a new target connection
+still receive HTTP 200 for reads and health checks, but HTTP 503 for a
+write. The protected append callback is not invoked and the journal
+bytes are unchanged. After installing the new epoch, the held source
+connection continues to reject writes. A fresh target connection can
+retry the identical sequence/payload without an append (HTTP 200),
+reject a conflicting retry (409), and append sequence 2 (201).
+Reopening the journal verifies exactly the two accepted commands.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_regional_write_fencing.py' -v
+```
+
+The relay selects a reachable backend deliberately; it does not
+implement AWS health checks or predict Global Accelerator/ALB
+fail-open behavior. The fixture has neither a distributed epoch
+authority nor a replicated journal. It checks local fencing and
+sequence/payload retry behavior, not API request-ID idempotency,
+distributed durability or production order continuity.
